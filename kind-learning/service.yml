@@ -1,0 +1,16 @@
+kind: Service
+apiVersion: v1
+
+metadata:
+  name: nginx-service 
+  namespace: development
+
+spec:
+  type: ClusterIP   # Internal cluster access
+  selector: 
+    app: nginx   # find matching pods
+  ports:
+    - protocol: TCP # Standard TCP protocol (optional, as TCP is default)
+      port: 80   # service port - # Port exposed by the Service inside the cluster
+      targetPort: 80  # Destination container port - Port where the container inside the Pod is listening
+

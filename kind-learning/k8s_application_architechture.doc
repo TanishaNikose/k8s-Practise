@@ -1,0 +1,386 @@
+kubernetes application architechture:- 
+
+(1) namespace (Logical isolation / grouping of resources)
+          |
+          |
+(2) Deployment (Manages application replicas and desired state)
+          |
+          |
+    Create and Manage a ReplicaSets
+          |
+          |
+(3) ReplicaSet (maintains the required Number of Pod)
+          |
+          |
+(4)      Pod (Contain Containers created from Docker Images)
+          |            |
+          |            |
+      container1    container2
+                 |
+                 |
+(5)        Service (Stable network endpoint that routes traffic to matching Pods)
+                 |
+                 |
+                User (Access the application through an appropiate entry point)
+
+
+________________________________________________________________________________________________________________________________
+
+1. Namespace – Where do we organize our resources?
+Imagine you're working in a company that has three different environments:
+- Development
+- Testing
+- Production
+You don't want all your Kubernetes resources mixed together.
+
+For example:
+- Development has its own Pods and Deployments.
+- Testing has its own Pods and Deployments.
+- Production has its own Pods and Deployments.
+This is where Namespace comes into the picture.
+
+A Namespace is a logical way to organize and isolate resources inside a Kubernetes cluster.
+
+Ex :- 
+
+Kubernetes Cluster
+│
+├── default
+│
+├── development
+│   ├── Pod
+│   ├── Deployment
+│   └── Service
+│
+├── testing
+│   ├── Pod
+│   ├── Deployment
+│   └── Service
+│
+└── production
+    ├── Pod
+    ├── Deployment
+    └── Service
+
+For checking existing namespace use command - "kubectl get namespace"
+For creating namespace use command  - "kubectl create namespace development"
+For checking resource in the development namespace use command - "kubectl get pods -n development"
+
+________________________________________________________________________________________________________________________________
+
+2. Pod – Where does our application actually run?
+
+Now let's understand Pods.
+Suppose you have an Nginx application.
+You have downloaded an Nginx Docker image: nginx:latest
+
+But downloading a Docker image does not mean your application is running.
+You need a container created from that image.
+In Kubernetes, containers run inside Pods.
+
+What is a Pod?
+
+A Pod is the smallest deployable unit in Kubernetes.
+
+It can contain:
+- One container.
+- Multiple containers that work together.
+
+pods have - container (Runs the application)
+            shared Network (All container in the pod share the same network and IP address)
+            shared storage (All container in the pod can access the same storage volumes)
+
+So, the relationship is:
+
+(3) Docker Image
+     |
+     v
+(2) Container
+     |
+     v
+(1) Pod
+
+Important difference
+*Component*	                  *Purpose*
+Docker image	              Application template
+Container	                  Running instance of an image
+Pod	                          Kubernetes unit that hosts one or more containers
+
+Note - Refer pod.yml file for this topic.
+
+But here's a problem.
+What happens if this Pod crashes or gets deleted?
+Who will recreate it?
+This brings us to the next concept.
+
+________________________________________________________________________________________________________________________________
+
+3. Deployment – Who manages the Pods?
+
+Imagine your application is running inside one Pod.
+
+Suddenly:
+- The Pod crashes.
+- Someone accidentally deletes it.
+- The application needs three replicas instead of one.
+Managing Pods manually would be difficult.
+
+This is why Kubernetes provides Deployment.
+
+A Deployment manages the desired state of your application.
+
+For example, you tell Kubernetes:
+"I want three replicas of my Nginx application running."
+Kubernetes continuously works towards maintaining that desired state.
+
+How does Deployment work internally?
+This is very important.
+A Deployment does not directly manage Pods alone. It manages a ReplicaSet, and the ReplicaSet maintains the required number of Pods.
+
+The relationship:
+(1) Deployment
+    |
+    v
+(2) ReplicaSet
+    |
+    |---- Pod 1
+    |
+    |---- Pod 2
+    |
+    |---- Pod 3
+
+Here, Kubernetes tries to maintain three Pods.
+
+If one Pod is deleted, the ReplicaSet notices that only two Pods remain and creates another one.
+
+Important: If you delete the Deployment-managed Pod, Kubernetes will generally recreate it. If you delete the Deployment itself, its managed ReplicaSet and Pods are normally deleted too.
+
+
+Note - Refer Depoyment.yml for this
+
+Some command for this:- 
+
+Applying the file:-
+kubectl apply -f deployment.yml
+
+
+Check your Deployment:
+kubectl get deployments -n development
+
+
+Check ReplicaSets:
+kubectl get replicasets -n development
+
+
+Check Pods:
+kubectl get pods -n development
+
+
+Expected:
+NAME                                READY   STATUS
+nginx-deployment-xxxxxxxxxx-abc12   1/1     Running
+nginx-deployment-xxxxxxxxxx-def34   1/1     Running
+nginx-deployment-xxxxxxxxxx-ghi56   1/1     Running
+
+
+Your Pod names will be different.
+Let's test self-healing
+First, list your Pods:
+kubectl get pods -n development
+
+
+Delete one Pod:
+kubectl delete pod <pod-name> -n development
+
+
+Now execute:
+kubectl get pods -n development -w
+
+
+Observe what happens.
+
+Kubernetes should create a replacement Pod to maintain the desired replica count of three.
+Important interview concept
+This behavior is called Self-healing.
+
+________________________________________________________________________________________________________________________________
+
+4. Service – How do we communicate with Pods?
+
+Now we have three Nginx Pods.
+
+Let's imagine:
+Pod 1: 10.244.0.5
+Pod 2: 10.244.0.6
+Pod 3: 10.244.0.7
+
+These are illustrative Pod IPs.
+
+Here's a problem.
+
+What happens if Pod 1 crashes and Kubernetes creates a replacement Pod?
+
+The replacement Pod might receive a different IP address.
+
+So, if users directly access Pod IP addresses, they may lose connectivity when Pods are replaced.
+
+How do we solve this?
+
+Kubernetes Service.
+
+A Service provides a stable network endpoint for accessing a group of Pods.
+
+Think of a Service as a common entry point.
+
+Instead of remembering three different Pod IPs, you communicate with one Service.
+              Service
+                 |
+          ----------------
+          |      |       |
+        Pod 1  Pod 2   Pod 3
+
+The Service selects Pods using labels.
+
+Remember our Deployment?
+
+We assigned this label:
+labels:
+  app: nginx
+
+
+Our Service will use the same label:
+selector:
+  app: nginx
+
+This is how the Service identifies its backend Pods.
+
+
+Types of Kubernetes Services:- 
+
+There are three common Service types we should understand first.
+
+(1) ClusterIP
+
+Exposes the application inside the Kubernetes cluster.
+Other Pods and services can communicate with it.
+It is not directly accessible from outside the cluster.
+
+(2) NodePort
+
+Exposes a Service on a port of each Kubernetes node.
+Allows external traffic to reach the application through a node IP and NodePort.
+Common NodePort range: 30000–32767.
+
+(3) LoadBalancer
+
+Exposes an application through an external load balancer.
+Commonly used with cloud providers such as AWS, Azure and GCP.
+In a local Kind cluster, additional configuration or a load-balancer implementation may be required.
+
+note - refer service.yml
+
+Some commands:- 
+
+Apply:
+kubectl apply -f service.yml
+
+Verify:
+kubectl get services -n development
+
+You should see:
+NAME            TYPE        CLUSTER-IP
+nginx-service   ClusterIP   10.x.x.x
+
+Check which Pods are selected by the Service:
+kubectl get endpoints -n development
+
+________________________________________________________________________________________________________________________________
+
+5. User – How does a user access the application?
+
+Now let's connect everything.
+
+We have:
+- Namespace: development
+- Deployment: nginx-deployment
+- ReplicaSet: Created by Deployment
+- Pods: Three Nginx Pods
+- Service: nginx-service
+But our Service is ClusterIP.
+
+That means external users cannot directly access it from their browsers.
+
+For this hands-on, we'll use port forwarding.
+
+Execute:
+kubectl port-forward -n development service/nginx-service 8080:80
+
+Now open your browser:
+
+http://localhost:8080
+
+
+
+What happened?
+
+Your Browser
+     |
+     v
+localhost:8080
+     |
+     v
+kubectl port-forward
+     |
+     v
+nginx-service:80
+     |
+     v
+One of the matching Nginx Pods:80
+     |
+     v
+Nginx Application
+
+Note: kubectl port-forward creates a temporary forwarding connection through kubectl. It is a learning/testing method,
+not the normal production entry point.
+
+In production, we generally use an appropriate external entry point, such as an Ingress or Gateway,
+NodePort, or LoadBalancer depending on the architecture.
+
+Some usefull commands:
+
+kubectl get all -n development
+kubectl describe deployment nginx-deployment -n development
+kubectl describe service nginx-service -n development
+kubectl get pods -o wide -n development
+
+for deleting the deployment:- kubectl delete namespace development
+
+
+________________________________________________________________________________________________________________________________
+Some useful theory:- 
+
+1. What is Port Forwarding and Why Do We Need It?
+Simple Definition:
+Port forwarding creates a temporary secure tunnel between a port on your local computer and a port on a specific Pod or Service inside the Kubernetes cluster.
+
+Why We Need It:
+By default, Kubernetes clusters are isolated private networks. The Pods and internal Services (like ClusterIP) are invisible to your local computer's browser or terminal. Port forwarding allows developers to access, test, and debug internal cluster applications from their local machine without exposing those applications publicly to the internet.
+
+2. How Does a Service Know Which Pod to Route Traffic To?
+A Kubernetes Service selects Pods using Labels and Selectors. Think of labels as tags you stick onto Pods, and the selector as a filter rule on the Service.
+
+[ Service (selector: app=nginx) ]
+              │
+              ├── Scanning cluster for matching Pod labels...
+              │
+              ├──► [ Pod 1 (label: app=nginx) ]  ✓ MATCH (traffic routed)
+              ├──► [ Pod 2 (label: app=nginx) ]  ✓ MATCH (traffic routed)
+              └──► [ Pod 3 (label: app=redis) ]  ✗ IGNORED (different label)
+How the Selection Works Step-by-Step:
+Pods are tagged with Labels: In your Pod or Deployment manifest, you define custom key-value pairs under metadata.labels (e.g., app: nginx).
+
+Service defines a Selector: In your Service manifest, under spec.selector, you list the target key-value pairs (e.g., app: nginx).
+
+Automatic Discovery (Endpoints): Kubernetes continuously monitors the cluster. Whenever a Pod is created or deleted, Kubernetes checks its labels. If the labels match the Service's selector, Kubernetes adds that Pod's internal IP address to the Service's Endpoints list.
+
+Load Balancing Traffic: When traffic hits the Service, it automatically forwards the request to one of the Pod IPs listed in its active Endpoints.  

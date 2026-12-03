@@ -1,0 +1,28 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
+
+
+# if we want to skip this file we can. we can use default cluster too. "kind create cluster" will create a default cluster with 1 control-plane and 1 worker node.
+
+# # commands that used:- 
+# docker --version
+# kind version
+# kubectl version --client
+# docker info
+# kind get clusters
+# mkdir kind-learning
+# cd kind-learning
+# touch config.yml
+# kind create cluster --name kind-lab --config config.yml
+# kubectl get nodes
+# docker ps
+# kubectl cluster-info --context kind-kind-lab
+
+
+# Kind nodes are Docker containers, but Kubernetes treats them as actual cluster nodes.
+# kubectl communicates with the Kubernetes API Server, whereas Kind manages the cluster infrastructure.

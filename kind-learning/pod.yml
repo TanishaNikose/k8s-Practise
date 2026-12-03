@@ -1,0 +1,14 @@
+kind: Pod
+apiVersion: v1
+ 
+metadata:
+  name: nginx-pod
+  namespace: development
+
+spec:
+  containers:
+    - name: nginx-container
+      image: nginx:latest
+      ports:
+        - containerPort: 80 # Documents the port the container is expected to listen on. It does not itself publish the port externally.
+
