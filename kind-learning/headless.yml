@@ -1,0 +1,177 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-headless
+  namespace: development
+
+spec:
+  clusterIP: None  # This tells Kubernetes not to allocate a virtual ClusterIP.
+  selector:
+    app: mysql  # The Service selects Pods having the label app: mysql.
+  ports:
+    - port: 3306   # The port exposed by the Service.
+      targetPort: 3306  # The port on which the application inside the Pod listens.
+
+
+
+# Why do we need Headless Service with StatefulSet?
+# Imagine you have three database Pods:
+# - mysql-0 — primary database
+# - mysql-1 — replica database
+# - mysql-2 — replica database
+# Your application might need to communicate with the primary specifically.
+
+# Using the StatefulSet Pod DNS identity, it can address mysql-0 directly instead of relying on a normal Service to choose a backend Pod.
+
+# This is one reason Headless Services are commonly used with StatefulSets.
+
+# Important: A Headless Service does not automatically make a database primary or replica. Database replication and roles must be configured separately.
+
+# StatefulSet → stable Pod identity.
+# Headless Service → stable Pod DNS discovery.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# 1. we have used a Deployment to run multiple replicas of an application.
+# For example:
+#             Deployment: nginx-deployment
+#              pod1 :- nginx-7x2a
+#              pod2 :- nginx-9k4b
+#              pod3 :- nginx-5p8c
+
+# Pods are interchangeable. They don't have a guaranteed permanent identity or dedicated persistent storage.
+
+# Suppose one Pod crashes.
+# Kubernetes creates another Pod to maintain the desired replica count.
+# But the replacement Pod might have a different name and a different Pod IP.
+# For applications like Nginx, this is generally fine.
+
+# But think about applications such as:
+# - MySQL
+# - PostgreSQL
+# - MongoDB
+# - Kafka
+# These applications may need persistent data and stable identities.
+
+# For example, imagine a database Pod storing important customer information. If the Pod gets recreated, we don't want its stored data to disappear.
+
+# This is where StatefulSet becomes useful.
+
+# 2. What is StatefulSet?
+# A StatefulSet is a Kubernetes workload resource used to manage applications that need:
+# 1. Stable Pod identity.
+# 2. Stable network identity.
+# 3. Persistent storage.
+# 4. Ordered deployment and scaling (when using the default behavior).
+
+# StatefulSet: mysql
+# (1) mysql-0(Persistent volume 1)
+# (2)mysql-1 (Persistent volume 2)
+# (3) mysql-2 (Persistent volume 3)
+
+# Each Pod has a stable ordinal identity and can have its own persistent storage.
+
+# 3. Deployment vs StatefulSet
+
+# Feature                                     Deployment	                                        StatefulSet
+# Pod identity	                              Interchangeable	                                    Stable ordinal identity
+# Pod naming	                                Generated names	                                    Predictable names
+# Storage	                                    Can use shared or separate volumes	                Commonly uses dedicated persistent volumes
+# Scaling	                                    Generally independent Pods	                        Ordered by default
+# Common use	                                Nginx, stateless APIs	                              Databases, Kafka
+
+
+# Before learning statefulset, we need to learn about PersistentVolume and PersistentVolumeClaim.
+# and about the Headless service.
+
+# 1. First, revise a normal Kubernetes Service
+# Previously, we created a normal Service using service.yml. (can see service.yml in this repo)
+
+# Suppose we have three MySQL Pods:
+
+# (1) mysql-0             -
+# (2) mysql-1             -                         mysql-service (10.96.0.10) - Routes traffic to a selected backend Pod
+# (3) mysql-2             -
+
+# When a client sends a request to mysql-service, Kubernetes routes it to one of the eligible Pods.
+# But what if we want to communicate with a particular Pod directly?
+
+# For example:
+# - Connect specifically to mysql-0.
+# - Connect specifically to mysql-1.
+# - Connect specifically to mysql-2.
+
+# This is where Headless Service comes in.
+
+# 2. What is a Headless Service?
+# A Headless Service is a Kubernetes Service that does not allocate a ClusterIP.
+
+# Instead of providing one virtual IP for routing traffic, it allows clients to discover individual Pod IPs through DNS.
+# The important YAML configuration is:
+# clusterIP: None
+
+# That's the key difference!
+
+# 3. Normal Service vs Headless Service
+
+# Normal Service
+
+#                                   mysql-service
+#                                   One ClusterIP
+#                                         |
+# mysql-0                              mysql-1                                     mysql-2
+
+# Clients use one Service address. The Service selects a backend Pod.
+
+# Headless Service
+
+#                                   mysql-service
+#                                   No ClusterIP (clusterIP: None)
+#                                         |
+#                               DNS discovers individual Pod addresses
+#                                         |
+# mysql-0                               mysql-1                              mysql-2
+# 10.244.0.5                           10.244.0.6                           10.244.0.7
+
+# Illustrative Pod IPs. DNS can return individual Pod records.
+
+# 4. How does Headless Service work?
+# Let's understand DNS.
+
+# Suppose:
+# - Namespace: development
+# - StatefulSet: mysql
+# - Headless Service: mysql-headless
+# - Cluster domain: cluster.local
+
+# Kubernetes DNS can provide these individual addresses:
+# mysql-0.mysql-headless.development.svc.cluster.local
+# mysql-1.mysql-headless.development.svc.cluster.local
+# mysql-2.mysql-headless.development.svc.cluster.local
+
+# Let's break down one address:
+# mysql-0.mysql-headless.development.svc.cluster.local
+
+# Part	                       Meaning
+# mysql-0                      Specific Pod
+# mysql-headless               Headless Service
+# development	                 Namespace
+# svc	                         Kubernetes Service DNS
+# cluster.local	               Default cluster DNS domain
+
+# Notice something important:
+
+# With Headless Service, we can discover and address a specific StatefulSet Pod using its DNS name.
